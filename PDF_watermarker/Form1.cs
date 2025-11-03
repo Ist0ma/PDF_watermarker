@@ -1,5 +1,9 @@
+﻿using PDF_watermarker.Controls;
 using PDF_watermarker.Models;
 using PdfSharp.Drawing;
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 
 namespace PDF_watermarker
@@ -11,7 +15,10 @@ namespace PDF_watermarker
             InitializeComponent();
             scaleFactorX = (float)previewDpiX / (float)dpiX;
             scaleFactorY = (float)previewDpiY / (float)dpiY;
+
+            censorshipForm = new СensorshipForm(this);
         }
+        СensorshipForm censorshipForm;
 
         private int previewDpiX = 60;
         private int previewDpiY = 60;
@@ -25,7 +32,8 @@ namespace PDF_watermarker
         private Image? originalWatermark = null, cachedWatermark = null;
         private PdfiumViewer.PdfDocument? pdfDocument;
         private ImageAttributes imageAttributes = new ImageAttributes();
-        private List<PageViewModel> pages = new List<PageViewModel>();
+        public List<PageViewModel> pages = new List<PageViewModel>();
+        public List<ResizablePictureBox> censorBoxes = new List<ResizablePictureBox>();
 
         private bool ReadyToRender => originalWatermark != null && pages.Count > 0;
 
@@ -80,6 +88,7 @@ namespace PDF_watermarker
                 {
                     var panel = new Panel
                     {
+                        Name = $"PagePanel",
                         Size = new Size(pageWidthPx, pageHeightPx),
                         Location = new Point(10, yOffset)
                     };
@@ -95,7 +104,7 @@ namespace PDF_watermarker
                     pb.Image = (Image)pagePreviewImage.Clone();
                     pb.Click += (sender, e) =>
                     {
-                        FirstPageOnly�heckBox.Checked = false;
+                        FirstPageOnlyСheckBox.Checked = false;
                         pvm.Marked = !pvm.Marked;
                         Render();
                     };
@@ -108,6 +117,7 @@ namespace PDF_watermarker
 
                     Label label = new Label
                     {
+                        Name = $"PageLabel",
                         Text = $"Page {pageIndex + 1}",
                         Location = new Point(10, yOffset - 30),
                         BackColor = Color.Transparent,
@@ -121,16 +131,22 @@ namespace PDF_watermarker
 
             Width = ToolsPanel.Width + maxPageWidth + 100;
             Height = maxPageHeight + 100;
+
+            if (pages.Count > 0)
+            {
+                GeneralSettingsPanel.Show();
+            }
+
             if (ReadyToRender)
             {
                 SetParameters();
-                SettingsPanel.Show();
+                WatermarkSettingsPanel.Show();
 
                 Render();
             }
             else
             {
-                SettingsPanel.Hide();
+                WatermarkSettingsPanel.Hide();
             }
         }
 
@@ -139,7 +155,7 @@ namespace PDF_watermarker
             int firstPageWidth = pages[0].OriginalImage.Width;
             int firstPageHeight = pages[0].OriginalImage.Height;
 
-            FirstPageOnly�heckBox.Checked = false;
+            FirstPageOnlyСheckBox.Checked = false;
             XSpaceTrackBar.Minimum = -originalWatermark.Width / 2;
             XSpaceTrackBar.Maximum = firstPageWidth;
             XSpaceNumericUpDown.Minimum = -originalWatermark.Width / 2;
@@ -192,7 +208,6 @@ namespace PDF_watermarker
             if (cachedWatermark != null)
                 return cachedWatermark;
 
-            cachedWatermark?.Dispose();
             cachedWatermark = ApplyOpacity(new Bitmap(originalWatermark, wmWidth, wmHeight));
             return cachedWatermark;
         }
@@ -201,10 +216,14 @@ namespace PDF_watermarker
         {
             int width = image.Width;
             int height = image.Height;
-
             Bitmap bmp = new Bitmap(width, height);
+
             using (Graphics g = Graphics.FromImage(bmp))
             {
+                g.CompositingMode = CompositingMode.SourceOver;
+                g.CompositingQuality = CompositingQuality.HighSpeed;
+                g.InterpolationMode = InterpolationMode.Low;
+
                 g.DrawImage(
                     image,
                     new Rectangle(0, 0, width, height),
@@ -213,7 +232,57 @@ namespace PDF_watermarker
                     imageAttributes
                 );
             }
+
+            if (image != originalWatermark)
+                image.Dispose();
+
             return bmp;
+        }
+        private Bitmap CreateWatermarkMask(int width, int height, Image watermarkImg)
+        {
+            bool hasRotation = rotation != 0 && rotation != 360;
+            float halfWidth = wmWidth / 2f;
+            float halfHeight = wmHeight / 2f;
+
+            Bitmap mask = new Bitmap(width, height);
+
+            using (Graphics g = Graphics.FromImage(mask))
+            {
+                g.Clear(Color.Transparent);
+                g.CompositingMode = CompositingMode.SourceOver;
+                g.CompositingQuality = CompositingQuality.HighSpeed;
+                g.InterpolationMode = InterpolationMode.Low;
+                g.PixelOffsetMode = PixelOffsetMode.HighSpeed;
+                g.SmoothingMode = SmoothingMode.HighSpeed;
+
+                for (int y = 0, row = 0; y <= height; y += wmHeight + ySpace, row++)
+                {
+                    int xStart = (row % 2 == 0) ? row1Offset : row2Offset;
+
+                    for (int x = -xStart; x <= width; x += wmWidth + xSpace)
+                    {
+                        if (!hasRotation)
+                        {
+                            g.DrawImage(watermarkImg, x, y, wmWidth, wmHeight);
+                            g.DrawRectangle(Pens.Red, x, y, wmWidth, wmHeight);
+                        }
+                        else
+                        {
+                            float centerX = x + halfWidth;
+                            float centerY = y + halfHeight;
+
+                            g.TranslateTransform(centerX, centerY);
+                            g.RotateTransform(rotation);
+                            g.TranslateTransform(-halfWidth, -halfHeight);
+                            g.DrawImage(watermarkImg, 0, 0, wmWidth, wmHeight);
+                            g.DrawRectangle(Pens.Red, 0, 0, wmWidth, wmHeight);
+                            g.ResetTransform();
+                        }
+                    }
+                }
+            }
+
+            return mask;
         }
 
         private void Render()
@@ -221,70 +290,98 @@ namespace PDF_watermarker
             if (!ReadyToRender)
                 return;
 
+            Stopwatch totalSw = Stopwatch.StartNew();
+
             try
             {
                 var watermarkImg = GetCachedWatermark();
 
+                var pagesBySize = new Dictionary<string, List<int>>();
+
                 for (int i = 0; i < pages.Count; i++)
                 {
-                    var original = pages[i].OriginalImage;
-
-                    pages[i].PictureBox.Image?.Dispose();
-
                     if (!pages[i].Marked)
-                    {
-                        pages[i].PictureBox.Image = (Image)original.Clone();
                         continue;
+
+                    var original = pages[i].OriginalImage;
+                    string sizeKey = $"{original.Width}x{original.Height}";
+
+                    if (!pagesBySize.ContainsKey(sizeKey))
+                        pagesBySize[sizeKey] = new List<int>();
+
+                    pagesBySize[sizeKey].Add(i);
+                }
+
+                Debug.WriteLine($"{pagesBySize.Count} unique page sizes");
+
+                var results = new ConcurrentDictionary<int, Bitmap>();
+
+                Parallel.ForEach(pagesBySize, group =>
+                {
+                    Image localWatermark;
+                    lock (watermarkImg)
+                    {
+                        localWatermark = (Image)watermarkImg.Clone();
                     }
 
-                    using (Bitmap combined = new Bitmap(original.Width, original.Height))
+                    try
                     {
-                        using (Graphics g = Graphics.FromImage(combined))
+                        var firstPageIndex = group.Value[0];
+                        var original = pages[firstPageIndex].OriginalImage;
+
+                        using (var mask = CreateWatermarkMask(original.Width, original.Height, localWatermark))
                         {
-                            g.DrawImage(original,
-                                        0,
-                                        0,
-                                        original.Width,
-                                        original.Height);
-
-                            for (int y = 0, row = 0; y <= original.Height; y += wmHeight + ySpace, row++)
+                            foreach (var pageIndex in group.Value)
                             {
-                                int xStart = (row % 2 == 0) ? row1Offset : row2Offset;
-                                for (int x = -xStart; x <= original.Width; x += wmWidth + xSpace)
+                                var page = pages[pageIndex];
+                                var pageOriginal = page.OriginalImage;
+
+                                Bitmap combined = new Bitmap(pageOriginal.Width, pageOriginal.Height);
+
+                                using (Graphics g = Graphics.FromImage(combined))
                                 {
-                                    if (rotation == 0 || rotation == 360)
-                                    {
-                                        g.DrawImage(watermarkImg,
-                                                    x,
-                                                    y,
-                                                    wmWidth,
-                                                    wmHeight);
-                                        g.DrawRectangle(Pens.Red, x, y, wmWidth, wmHeight);
-                                    }
-                                    else
-                                    {
-                                        float centerX = x + wmWidth / 2f;
-                                        float centerY = y + wmHeight / 2f;
+                                    g.CompositingMode = CompositingMode.SourceOver;
+                                    g.CompositingQuality = CompositingQuality.HighSpeed;
+                                    g.InterpolationMode = InterpolationMode.Low;
 
-                                        g.TranslateTransform(centerX, centerY);
-                                        g.RotateTransform(rotation);
-                                        g.TranslateTransform(-wmWidth / 2f, -wmHeight / 2f);
-
-                                        g.DrawImage(watermarkImg, 0, 0, wmWidth, wmHeight);
-                                        g.DrawRectangle(Pens.Red, 0, 0, wmWidth, wmHeight);
-
-                                        g.ResetTransform();
-                                    }
+                                    g.DrawImage(pageOriginal, 0, 0, pageOriginal.Width, pageOriginal.Height);
+                                    g.DrawImage(mask, 0, 0, mask.Width, mask.Height);
                                 }
+
+                                results[pageIndex] = combined;
                             }
                         }
-                        pages[i].PictureBox.Image = (Image)combined.Clone();
+                    }
+                    finally
+                    {
+                        localWatermark.Dispose();
+                    }
+                });
+
+                for (int i = 0; i < pages.Count; i++)
+                {
+                    pages[i].PictureBox.Image?.Dispose();
+
+                    if (results.ContainsKey(i))
+                    {
+                        pages[i].PictureBox.Image = results[i];
+                    }
+                    else if (!pages[i].Marked)
+                    {
+                        pages[i].PictureBox.Image = (Image)pages[i].OriginalImage.Clone();
                     }
                 }
             }
             catch (Exception e)
             {
-                MessageBox.Show(e.Message);
+                MessageBox.Show($"Render error: {e.Message}", "Error",
+                                MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally
+            {
+                totalSw.Stop();
+                Debug.WriteLine($"════════════════════════════════");
+                Debug.WriteLine($"TOTAL RENDER TIME (PARALLEL): {totalSw.ElapsedMilliseconds} ms");
             }
         }
 
@@ -301,42 +398,12 @@ namespace PDF_watermarker
                 {
                     if (sfd.ShowDialog() != DialogResult.OK)
                         return;
-
-                    int wmWidth = (int)(this.wmWidth / scaleFactorX);
-                    int wmHeight = (int)(this.wmHeight / scaleFactorY);
-
-                    SavingProgressBar.Value = 1;
+                    SavingProgressBar.Value = 0;
                     SavingProgressBar.Show();
-                    int xSpace = (int)(this.xSpace / scaleFactorX);
-                    int ySpace = (int)(this.ySpace / scaleFactorY);
-                    int row1Offset = (int)(this.row1Offset / scaleFactorX);
-                    int row2Offset = (int)(this.row2Offset / scaleFactorX);
+                    SavingProgressBar.Maximum = pdfDocument.PageCount * 100;
 
                     using (var document = new PdfSharp.Pdf.PdfDocument())
-                    using (var watermark = ApplyOpacity(originalWatermark))
                     {
-                        int totalWatermarks = 1;
-                        for (int pageIndex = 0; pageIndex < pdfDocument.PageCount; pageIndex++)
-                        {
-                            var pageSize = pdfDocument.PageSizes[pageIndex];
-                            int PageWidthPx = (int)(pageSize.Width * dpiX / 72);
-                            int PageHeightPx = (int)(pageSize.Height * dpiY / 72);
-
-                            if (pages[pageIndex].Marked)
-                            {
-                                for (int y = 0, row = 0; y <= PageHeightPx; y += wmHeight + ySpace, row++)
-                                {
-                                    int xStart = (row % 2 == 0) ? row1Offset : row2Offset;
-                                    for (int x = -xStart; x <= PageWidthPx; x += wmWidth + xSpace)
-                                    {
-                                        totalWatermarks++;
-                                    }
-                                }
-                            }
-                        }
-
-                        SavingProgressBar.Maximum = totalWatermarks;
-
                         for (int pageIndex = 0; pageIndex < pdfDocument.PageCount; pageIndex++)
                         {
                             var pageSize = pdfDocument.PageSizes[pageIndex];
@@ -344,55 +411,107 @@ namespace PDF_watermarker
                             int pageHeightPx = (int)(pageSize.Height * dpiY / 72);
 
                             using (Bitmap combined = new Bitmap(pageWidthPx, pageHeightPx))
+                            using (Graphics g = Graphics.FromImage(combined))
                             {
+                                #region Drawing page
                                 using (var PageImage = pdfDocument.Render(pageIndex,
                                                                           pageWidthPx,
                                                                           pageHeightPx,
                                                                           dpiX,
                                                                           dpiY,
                                                                           true))
-                                using (Graphics g = Graphics.FromImage(combined))
                                 {
                                     g.DrawImage(PageImage,
-                                                0,
-                                                0,
-                                                pageWidthPx,
-                                                pageHeightPx);
+                                            0,
+                                            0,
+                                            pageWidthPx,
+                                            pageHeightPx);
+                                }
+                                #endregion
 
-                                    if (pages[pageIndex].Marked)
+                                #region Drawing watermarks
+                                if (originalWatermark != null)
+                                {
+                                    using (var watermark = ApplyOpacity(originalWatermark))
                                     {
-                                        for (int y = 0, row = 0; y <= pageHeightPx; y += wmHeight + ySpace, row++)
+                                        int wmWidth = (int)(this.wmWidth / scaleFactorX);
+                                        int wmHeight = (int)(this.wmHeight / scaleFactorY);
+                                        int xSpace = (int)(this.xSpace / scaleFactorX);
+                                        int ySpace = (int)(this.ySpace / scaleFactorY);
+                                        int row1Offset = (int)(this.row1Offset / scaleFactorX);
+                                        int row2Offset = (int)(this.row2Offset / scaleFactorX);
+
+                                        if (pages[pageIndex].Marked)
                                         {
-                                            int xStart = (row % 2 == 0) ? row1Offset : row2Offset;
-                                            for (int x = -xStart; x <= pageWidthPx; x += wmWidth + xSpace)
+                                            for (int y = 0, row = 0; y <= pageHeightPx; y += wmHeight + ySpace, row++)
                                             {
-                                                if (rotation == 0 || rotation == 360)
+                                                int xStart = (row % 2 == 0) ? row1Offset : row2Offset;
+                                                for (int x = -xStart; x <= pageWidthPx; x += wmWidth + xSpace)
                                                 {
-                                                    g.DrawImage(watermark,
-                                                                x,
-                                                                y,
-                                                                wmWidth,
-                                                                wmHeight);
+                                                    if (rotation == 0 || rotation == 360)
+                                                    {
+                                                        g.DrawImage(watermark,
+                                                                    x,
+                                                                    y,
+                                                                    wmWidth,
+                                                                    wmHeight);
+                                                    }
+                                                    else
+                                                    {
+                                                        float centerX = x + wmWidth / 2f;
+                                                        float centerY = y + wmHeight / 2f;
+
+                                                        g.TranslateTransform(centerX, centerY);
+                                                        g.RotateTransform(rotation);
+                                                        g.TranslateTransform(-wmWidth / 2f, -wmHeight / 2f);
+
+                                                        g.DrawImage(watermark, 0, 0, wmWidth, wmHeight);
+
+                                                        g.ResetTransform();
+                                                    }
                                                 }
-                                                else
-                                                {
-                                                    float centerX = x + wmWidth / 2f;
-                                                    float centerY = y + wmHeight / 2f;
-
-                                                    g.TranslateTransform(centerX, centerY);
-                                                    g.RotateTransform(rotation);
-                                                    g.TranslateTransform(-wmWidth / 2f, -wmHeight / 2f);
-
-                                                    g.DrawImage(watermark, 0, 0, wmWidth, wmHeight);
-
-                                                    g.ResetTransform();
-                                                }
-                                                SavingProgressBar.Value++;
-                                                SavingProgressBar.Update();
                                             }
                                         }
                                     }
                                 }
+                                #endregion
+
+                                #region Drawing censorship boxes
+                                foreach (var censor in censorBoxes)
+                                {
+                                    Rectangle boxScreen = censor.RectangleToScreen(censor.ClientRectangle);
+                                    var pagePanel = pages[pageIndex].Panel;
+                                    Rectangle panelScreen = pagePanel.RectangleToScreen(pagePanel.ClientRectangle);
+
+                                    Rectangle intersection = Rectangle.Intersect(panelScreen, boxScreen);
+                                    if (intersection.IsEmpty)
+                                        continue;
+
+                                    int relX = intersection.X - panelScreen.X;
+                                    int relY = intersection.Y - panelScreen.Y;
+                                    int relW = intersection.Width;
+                                    int relH = intersection.Height;
+
+                                    int fullX = (int)Math.Round(relX / scaleFactorX);
+                                    int fullY = (int)Math.Round(relY / scaleFactorY);
+                                    int fullW = Math.Max(1, (int)Math.Round(relW / scaleFactorX));
+                                    int fullH = Math.Max(1, (int)Math.Round(relH / scaleFactorY));
+
+                                    if (fullX < 0) { fullW += fullX; fullX = 0; }
+                                    if (fullY < 0) { fullH += fullY; fullY = 0; }
+                                    if (fullX + fullW > pageWidthPx) fullW = pageWidthPx - fullX;
+                                    if (fullY + fullH > pageHeightPx) fullH = pageHeightPx - fullY;
+                                    if (fullW <= 0 || fullH <= 0)
+                                        continue;
+
+                                    using (var brush = new SolidBrush(censor.BackColor))
+                                    {
+                                        g.FillRectangle(brush, fullX, fullY, fullW, fullH);
+                                    }
+                                }
+                                #endregion
+
+                                #region Adding combined image to document
                                 var pdfPage = document.AddPage();
                                 pdfPage.Width = XUnit.FromPoint(pageWidthPx * 72.0 / dpiX);
                                 pdfPage.Height = XUnit.FromPoint(pageHeightPx * 72.0 / dpiY);
@@ -411,7 +530,10 @@ namespace PDF_watermarker
                                                       pdfPage.Height.Point);
                                     }
                                 }
+                                #endregion
                             }
+                            SavingProgressBar.Value += 100;
+                            SavingProgressBar.Update();
                         }
                         document.Save(sfd.FileName);
                         MessageBox.Show("PDF saved successfully.", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -456,20 +578,20 @@ namespace PDF_watermarker
                 if (ReadyToRender)
                 {
                     SetParameters();
-                    SettingsPanel.Show();
+                    WatermarkSettingsPanel.Show();
 
                     Render();
                 }
                 else
                 {
-                    SettingsPanel.Hide();
+                    WatermarkSettingsPanel.Hide();
                 }
             }
         }
 
-        private void FirstPageOnly�heckBox_CheckedChanged(object sender, EventArgs e)
+        private void FirstPageOnlyСheckBox_CheckedChanged(object sender, EventArgs e)
         {
-            if (FirstPageOnly�heckBox.Checked)
+            if (FirstPageOnlyСheckBox.Checked)
             {
                 PDFViewerPanel.AutoScrollPosition = new Point(0, 0);
 
@@ -738,24 +860,144 @@ namespace PDF_watermarker
 
         private void PlusButton_Click(object sender, EventArgs e)
         {
+            var saved = new List<(ResizablePictureBox box, int pageIndex, Point localLoc, Size size)>();
+            foreach (var cb in censorBoxes)
+            {
+                if (cb is null) continue;
+
+                int pageIndex = -1;
+                Point localLoc = cb.Location;
+
+                for (int i = 0; i < pages.Count; i++)
+                {
+                    var panel = pages[i].Panel;
+                    if (panel.Bounds.IntersectsWith(cb.Bounds))
+                    {
+                        pageIndex = i;
+                        localLoc = new Point(cb.Location.X - panel.Location.X, cb.Location.Y - panel.Location.Y);
+                        break;
+                    }
+                }
+
+                saved.Add((cb, pageIndex, localLoc, cb.Size));
+            }
+
+            var oldScroll = new Point(0, -PDFViewerPanel.AutoScrollPosition.Y);
+
             ClearDocument();
+            var oldScaleX = scaleFactorX;
+            var oldScaleY = scaleFactorY;
+
             previewDpiX += 10;
             previewDpiY += 10;
             scaleFactorX = (float)previewDpiX / (float)dpiX;
             scaleFactorY = (float)previewDpiY / (float)dpiY;
+
             PrintPDF();
             Render();
+
+            float scaleRatioX = scaleFactorX / oldScaleX;
+            float scaleRatioY = scaleFactorY / oldScaleY;
+
+            var newScroll = new Point(0, (int)Math.Round(oldScroll.Y * scaleRatioY));
+            PDFViewerPanel.AutoScrollPosition = newScroll;
+
+            foreach (var entry in saved)
+            {
+                var item = entry.box;
+                if (item is null) continue;
+
+                int newW = (int)Math.Round(entry.size.Width * scaleRatioX);
+                int newH = (int)Math.Round(entry.size.Height * scaleRatioY);
+                item.Size = new Size(Math.Max(1, newW), Math.Max(1, newH));
+
+                if (entry.pageIndex >= 0 && entry.pageIndex < pages.Count)
+                {
+                    var panelLoc = pages[entry.pageIndex].Panel.Location;
+                    int newX = panelLoc.X + (int)Math.Round(entry.localLoc.X * scaleRatioX);
+                    int newY = panelLoc.Y + (int)Math.Round(entry.localLoc.Y * scaleRatioY);
+                    item.Location = new Point(newX, newY);
+                }
+                else
+                {
+                    int newX = (int)Math.Round(entry.localLoc.X * scaleRatioX);
+                    int newY = (int)Math.Round(entry.localLoc.Y * scaleRatioY);
+                    item.Location = new Point(newX, newY);
+                }
+
+                item.BringToFront();
+            }
         }
 
         private void MinusButton_Click(object sender, EventArgs e)
         {
+            var saved = new List<(ResizablePictureBox box, int pageIndex, Point localLoc, Size size)>();
+            foreach (var cb in censorBoxes)
+            {
+                if (cb is null) continue;
+
+                int pageIndex = -1;
+                Point localLoc = cb.Location;
+
+                for (int i = 0; i < pages.Count; i++)
+                {
+                    var panel = pages[i].Panel;
+                    if (panel.Bounds.IntersectsWith(cb.Bounds))
+                    {
+                        pageIndex = i;
+                        localLoc = new Point(cb.Location.X - panel.Location.X, cb.Location.Y - panel.Location.Y);
+                        break;
+                    }
+                }
+
+                saved.Add((cb, pageIndex, localLoc, cb.Size));
+            }
+
+            var oldScroll = new Point(-PDFViewerPanel.AutoScrollPosition.X, -PDFViewerPanel.AutoScrollPosition.Y);
+
             ClearDocument();
+            var oldScaleX = scaleFactorX;
+            var oldScaleY = scaleFactorY;
+
             previewDpiX -= 10;
             previewDpiY -= 10;
             scaleFactorX = (float)previewDpiX / (float)dpiX;
             scaleFactorY = (float)previewDpiY / (float)dpiY;
+
             PrintPDF();
             Render();
+
+            float scaleRatioX = scaleFactorX / oldScaleX;
+            float scaleRatioY = scaleFactorY / oldScaleY;
+
+            var newScroll = new Point((int)Math.Round(oldScroll.X * scaleRatioX), (int)Math.Round(oldScroll.Y * scaleRatioY));
+            PDFViewerPanel.AutoScrollPosition = newScroll;
+
+            foreach (var entry in saved)
+            {
+                var item = entry.box;
+                if (item is null) continue;
+
+                int newW = (int)Math.Round(entry.size.Width * scaleRatioX);
+                int newH = (int)Math.Round(entry.size.Height * scaleRatioY);
+                item.Size = new Size(Math.Max(1, newW), Math.Max(1, newH));
+
+                if (entry.pageIndex >= 0 && entry.pageIndex < pages.Count)
+                {
+                    var panelLoc = pages[entry.pageIndex].Panel.Location;
+                    int newX = panelLoc.X + (int)Math.Round(entry.localLoc.X * scaleRatioX);
+                    int newY = panelLoc.Y + (int)Math.Round(entry.localLoc.Y * scaleRatioY);
+                    item.Location = new Point(newX, newY);
+                }
+                else
+                {
+                    int newX = (int)Math.Round(entry.localLoc.X * scaleRatioX);
+                    int newY = (int)Math.Round(entry.localLoc.Y * scaleRatioY);
+                    item.Location = new Point(newX, newY);
+                }
+
+                item.BringToFront();
+            }
         }
 
         private void ClearDocument()
@@ -765,10 +1007,28 @@ namespace PDF_watermarker
 
             pages.Clear();
 
-            foreach (Control ctrl in PDFViewerPanel.Controls)
-                ctrl.Dispose();
+            var preserved = new List<Control>();
+            foreach (var cb in censorBoxes)
+            {
+                if (cb is not null && cb.Parent == PDFViewerPanel)
+                {
+                    preserved.Add(cb);
+                    PDFViewerPanel.Controls.Remove(cb);
+                }
+            }
 
+            for (int i = PDFViewerPanel.Controls.Count - 1; i >= 0; i--)
+            {
+                var ctrl = PDFViewerPanel.Controls[i];
+                ctrl.Dispose();
+            }
             PDFViewerPanel.Controls.Clear();
+
+            foreach (var ctrl in preserved)
+            {
+                PDFViewerPanel.Controls.Add(ctrl);
+                ctrl.BringToFront();
+            }
         }
 
         private void ClearWatermark()
@@ -786,6 +1046,99 @@ namespace PDF_watermarker
             pdfDocument?.Dispose();
             ClearWatermark();
             ClearDocument();
+        }
+
+        private void СensorshipButton_Click(object sender, EventArgs e)
+        {
+            censorshipForm.Show();
+        }
+        public void AddCensorBox(int width = 100, int height = 50, int x = 0, int y = 0)
+        {
+            ResizablePictureBox CensorBox = new ResizablePictureBox();
+
+            CensorBox.Name = "CensorBox";
+            CensorBox.Size = new Size(width, height);
+            CensorBox.BackColor = censorshipForm.colorDialog1.Color;
+            CensorBox.Location = new Point(x, y);
+            PDFViewerPanel.Controls.Add(CensorBox);
+            CensorBox.BringToFront();
+
+            System.Windows.Forms.Timer resizeTimer = null;
+            System.Windows.Forms.Timer moveTimer = null;
+
+            CensorBox.Resize += (s, e) =>
+            {
+                if (resizeTimer != null)
+                {
+                    resizeTimer.Stop();
+                    resizeTimer.Dispose();
+                }
+
+                resizeTimer = new System.Windows.Forms.Timer { Interval = 100 };
+                resizeTimer.Tick += (sender, args) =>
+                {
+                    resizeTimer.Stop();
+                    resizeTimer.Dispose();
+                    resizeTimer = null;
+
+                    if (censorshipForm.Visible)
+                        censorshipForm.UpdateCensorBoxItem((ResizablePictureBox)s);
+                };
+                resizeTimer.Start();
+            };
+
+            CensorBox.Move += (s, e) =>
+            {
+                if (moveTimer != null)
+                {
+                    moveTimer.Stop();
+                    moveTimer.Dispose();
+                }
+
+                moveTimer = new System.Windows.Forms.Timer { Interval = 100 };
+                moveTimer.Tick += (sender, args) =>
+                {
+                    moveTimer.Stop();
+                    moveTimer.Dispose();
+                    moveTimer = null;
+
+                    if (censorshipForm.Visible)
+                        censorshipForm.UpdateCensorBoxItem((ResizablePictureBox)s);
+                };
+                moveTimer.Start();
+            };
+
+            CensorBox.ContextMenuStrip = contextMenuStrip1;
+
+            censorBoxes.Add(CensorBox);
+
+            if (censorshipForm.Visible)
+                censorshipForm.RefreshCensorBoxList();
+        }
+
+        private void copyToolStripMenuItem_Click(object sender, EventArgs e)
+        {
+            if (sender is ToolStripItem item && item.Owner is ContextMenuStrip cms)
+            {
+                var box = cms.SourceControl as ResizablePictureBox;
+                if (box == null) return;
+                AddCensorBox(box.Width, box.Height, box.Location.X + 10, box.Location.Y + 10);
+            }
+        }
+
+        private void deleteToolStripMenuItem_Click(object sender, EventArgs e)
+        {
+            if (sender is ToolStripItem item && item.Owner is ContextMenuStrip cms)
+            {
+                var box = cms.SourceControl as ResizablePictureBox;
+                if (box == null) return;
+                PDFViewerPanel.Controls.Remove(box);
+                censorBoxes.Remove(box);
+                box.Dispose();
+
+                if (censorshipForm.Visible)
+                    censorshipForm.RefreshCensorBoxList();
+            }
         }
     }
 }

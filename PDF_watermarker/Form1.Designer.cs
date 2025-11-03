@@ -1,4 +1,7 @@
-﻿namespace PDF_watermarker
+﻿using PdfSharp.Drawing;
+using System.Drawing.Imaging;
+
+namespace PDF_watermarker
 {
     partial class Form1
     {
@@ -28,16 +31,20 @@
         /// </summary>
         private void InitializeComponent()
         {
+            components = new System.ComponentModel.Container();
             PDFOpenFileDialog = new OpenFileDialog();
             PDFViewerPanel = new Panel();
             ChoosePDFFileButton = new Button();
             FirstPageOnlyСheckBox = new CheckBox();
             ToolsPanel = new Panel();
-            DragLabel = new Label();
-            SettingsPanel = new Panel();
+            GeneralSettingsPanel = new Panel();
+            СensorshipButton = new Button();
             MinusButton = new Button();
-            SizeNumericUpDown = new NumericUpDown();
             PlusButton = new Button();
+            SavePDFButton = new Button();
+            DragLabel = new Label();
+            WatermarkSettingsPanel = new Panel();
+            SizeNumericUpDown = new NumericUpDown();
             RotationComboBox = new ComboBox();
             RotationNumericUpDown = new NumericUpDown();
             Row2OffsetNumericUpDown = new NumericUpDown();
@@ -59,13 +66,16 @@
             OpacityValueLabel = new Label();
             OpacityLabel = new Label();
             OpacityTrackBar = new TrackBar();
-            SavePDFButton = new Button();
             WatermarkPictureBox = new PictureBox();
             ChooseWatermarkFileButton = new Button();
             SavingProgressBar = new ProgressBar();
             ImageOpenFileDialog = new OpenFileDialog();
+            contextMenuStrip1 = new ContextMenuStrip(components);
+            copyToolStripMenuItem = new ToolStripMenuItem();
+            deleteToolStripMenuItem = new ToolStripMenuItem();
             ToolsPanel.SuspendLayout();
-            SettingsPanel.SuspendLayout();
+            GeneralSettingsPanel.SuspendLayout();
+            WatermarkSettingsPanel.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)SizeNumericUpDown).BeginInit();
             ((System.ComponentModel.ISupportInitialize)RotationNumericUpDown).BeginInit();
             ((System.ComponentModel.ISupportInitialize)Row2OffsetNumericUpDown).BeginInit();
@@ -80,6 +90,7 @@
             ((System.ComponentModel.ISupportInitialize)SizeTrackBar).BeginInit();
             ((System.ComponentModel.ISupportInitialize)OpacityTrackBar).BeginInit();
             ((System.ComponentModel.ISupportInitialize)WatermarkPictureBox).BeginInit();
+            contextMenuStrip1.SuspendLayout();
             SuspendLayout();
             // 
             // PDFOpenFileDialog
@@ -109,7 +120,7 @@
             // FirstPageOnlyСheckBox
             // 
             FirstPageOnlyСheckBox.AutoSize = true;
-            FirstPageOnlyСheckBox.Location = new Point(15, 10);
+            FirstPageOnlyСheckBox.Location = new Point(19, 5);
             FirstPageOnlyСheckBox.Name = "FirstPageOnlyСheckBox";
             FirstPageOnlyСheckBox.Size = new Size(105, 19);
             FirstPageOnlyСheckBox.TabIndex = 3;
@@ -119,8 +130,9 @@
             // 
             // ToolsPanel
             // 
+            ToolsPanel.Controls.Add(GeneralSettingsPanel);
             ToolsPanel.Controls.Add(DragLabel);
-            ToolsPanel.Controls.Add(SettingsPanel);
+            ToolsPanel.Controls.Add(WatermarkSettingsPanel);
             ToolsPanel.Controls.Add(WatermarkPictureBox);
             ToolsPanel.Controls.Add(ChooseWatermarkFileButton);
             ToolsPanel.Controls.Add(ChoosePDFFileButton);
@@ -129,6 +141,59 @@
             ToolsPanel.Name = "ToolsPanel";
             ToolsPanel.Size = new Size(471, 664);
             ToolsPanel.TabIndex = 5;
+            // 
+            // GeneralSettingsPanel
+            // 
+            GeneralSettingsPanel.Controls.Add(СensorshipButton);
+            GeneralSettingsPanel.Controls.Add(MinusButton);
+            GeneralSettingsPanel.Controls.Add(FirstPageOnlyСheckBox);
+            GeneralSettingsPanel.Controls.Add(PlusButton);
+            GeneralSettingsPanel.Controls.Add(SavePDFButton);
+            GeneralSettingsPanel.Location = new Point(0, 29);
+            GeneralSettingsPanel.Name = "GeneralSettingsPanel";
+            GeneralSettingsPanel.Size = new Size(471, 29);
+            GeneralSettingsPanel.TabIndex = 29;
+            GeneralSettingsPanel.Visible = false;
+            // 
+            // СensorshipButton
+            // 
+            СensorshipButton.Location = new Point(269, 0);
+            СensorshipButton.Name = "СensorshipButton";
+            СensorshipButton.Size = new Size(85, 23);
+            СensorshipButton.TabIndex = 27;
+            СensorshipButton.Text = "Сensorship";
+            СensorshipButton.UseVisualStyleBackColor = true;
+            СensorshipButton.Click += СensorshipButton_Click;
+            // 
+            // MinusButton
+            // 
+            MinusButton.Location = new Point(159, 0);
+            MinusButton.Name = "MinusButton";
+            MinusButton.Size = new Size(23, 23);
+            MinusButton.TabIndex = 28;
+            MinusButton.Text = "-";
+            MinusButton.UseVisualStyleBackColor = true;
+            MinusButton.Click += MinusButton_Click;
+            // 
+            // PlusButton
+            // 
+            PlusButton.Location = new Point(130, 0);
+            PlusButton.Name = "PlusButton";
+            PlusButton.Size = new Size(23, 23);
+            PlusButton.TabIndex = 27;
+            PlusButton.Text = "+";
+            PlusButton.UseVisualStyleBackColor = true;
+            PlusButton.Click += PlusButton_Click;
+            // 
+            // SavePDFButton
+            // 
+            SavePDFButton.Location = new Point(188, 1);
+            SavePDFButton.Name = "SavePDFButton";
+            SavePDFButton.Size = new Size(75, 23);
+            SavePDFButton.TabIndex = 21;
+            SavePDFButton.Text = "Save PDF";
+            SavePDFButton.UseVisualStyleBackColor = true;
+            SavePDFButton.Click += SavePDFButton_Click;
             // 
             // DragLabel
             // 
@@ -139,53 +204,39 @@
             DragLabel.TabIndex = 26;
             DragLabel.Text = "Or drag files";
             // 
-            // SettingsPanel
+            // WatermarkSettingsPanel
             // 
-            SettingsPanel.Controls.Add(MinusButton);
-            SettingsPanel.Controls.Add(SizeNumericUpDown);
-            SettingsPanel.Controls.Add(PlusButton);
-            SettingsPanel.Controls.Add(RotationComboBox);
-            SettingsPanel.Controls.Add(RotationNumericUpDown);
-            SettingsPanel.Controls.Add(Row2OffsetNumericUpDown);
-            SettingsPanel.Controls.Add(RotationOffsetLabel);
-            SettingsPanel.Controls.Add(Row1OffsetNumericUpDown);
-            SettingsPanel.Controls.Add(RotationTrackBar);
-            SettingsPanel.Controls.Add(YSpaceNumericUpDown);
-            SettingsPanel.Controls.Add(XSpaceNumericUpDown);
-            SettingsPanel.Controls.Add(Row2OffsetLabel);
-            SettingsPanel.Controls.Add(Row2OffsetTrackBar);
-            SettingsPanel.Controls.Add(Row1OffsetLabel);
-            SettingsPanel.Controls.Add(Row1OffsetTrackBar);
-            SettingsPanel.Controls.Add(YSpaceLabel);
-            SettingsPanel.Controls.Add(YSpaceTrackBar);
-            SettingsPanel.Controls.Add(XSpaceLabel);
-            SettingsPanel.Controls.Add(XSpaceTrackBar);
-            SettingsPanel.Controls.Add(SizeLabel);
-            SettingsPanel.Controls.Add(SizeTrackBar);
-            SettingsPanel.Controls.Add(OpacityValueLabel);
-            SettingsPanel.Controls.Add(OpacityLabel);
-            SettingsPanel.Controls.Add(OpacityTrackBar);
-            SettingsPanel.Controls.Add(FirstPageOnlyСheckBox);
-            SettingsPanel.Controls.Add(SavePDFButton);
-            SettingsPanel.Location = new Point(0, 35);
-            SettingsPanel.Name = "SettingsPanel";
-            SettingsPanel.Size = new Size(471, 392);
-            SettingsPanel.TabIndex = 25;
-            SettingsPanel.Visible = false;
-            // 
-            // MinusButton
-            // 
-            MinusButton.Location = new Point(159, 7);
-            MinusButton.Name = "MinusButton";
-            MinusButton.Size = new Size(23, 23);
-            MinusButton.TabIndex = 28;
-            MinusButton.Text = "-";
-            MinusButton.UseVisualStyleBackColor = true;
-            MinusButton.Click += MinusButton_Click;
+            WatermarkSettingsPanel.Controls.Add(SizeNumericUpDown);
+            WatermarkSettingsPanel.Controls.Add(RotationComboBox);
+            WatermarkSettingsPanel.Controls.Add(RotationNumericUpDown);
+            WatermarkSettingsPanel.Controls.Add(Row2OffsetNumericUpDown);
+            WatermarkSettingsPanel.Controls.Add(RotationOffsetLabel);
+            WatermarkSettingsPanel.Controls.Add(Row1OffsetNumericUpDown);
+            WatermarkSettingsPanel.Controls.Add(RotationTrackBar);
+            WatermarkSettingsPanel.Controls.Add(YSpaceNumericUpDown);
+            WatermarkSettingsPanel.Controls.Add(XSpaceNumericUpDown);
+            WatermarkSettingsPanel.Controls.Add(Row2OffsetLabel);
+            WatermarkSettingsPanel.Controls.Add(Row2OffsetTrackBar);
+            WatermarkSettingsPanel.Controls.Add(Row1OffsetLabel);
+            WatermarkSettingsPanel.Controls.Add(Row1OffsetTrackBar);
+            WatermarkSettingsPanel.Controls.Add(YSpaceLabel);
+            WatermarkSettingsPanel.Controls.Add(YSpaceTrackBar);
+            WatermarkSettingsPanel.Controls.Add(XSpaceLabel);
+            WatermarkSettingsPanel.Controls.Add(XSpaceTrackBar);
+            WatermarkSettingsPanel.Controls.Add(SizeLabel);
+            WatermarkSettingsPanel.Controls.Add(SizeTrackBar);
+            WatermarkSettingsPanel.Controls.Add(OpacityValueLabel);
+            WatermarkSettingsPanel.Controls.Add(OpacityLabel);
+            WatermarkSettingsPanel.Controls.Add(OpacityTrackBar);
+            WatermarkSettingsPanel.Location = new Point(0, 58);
+            WatermarkSettingsPanel.Name = "WatermarkSettingsPanel";
+            WatermarkSettingsPanel.Size = new Size(471, 365);
+            WatermarkSettingsPanel.TabIndex = 25;
+            WatermarkSettingsPanel.Visible = false;
             // 
             // SizeNumericUpDown
             // 
-            SizeNumericUpDown.Location = new Point(86, 80);
+            SizeNumericUpDown.Location = new Point(86, 53);
             SizeNumericUpDown.Maximum = new decimal(new int[] { 10, 0, 0, 0 });
             SizeNumericUpDown.Minimum = new decimal(new int[] { 10, 0, 0, 0 });
             SizeNumericUpDown.Name = "SizeNumericUpDown";
@@ -194,21 +245,11 @@
             SizeNumericUpDown.Value = new decimal(new int[] { 10, 0, 0, 0 });
             SizeNumericUpDown.ValueChanged += SizeNumericUpDown_ValueChanged;
             // 
-            // PlusButton
-            // 
-            PlusButton.Location = new Point(130, 7);
-            PlusButton.Name = "PlusButton";
-            PlusButton.Size = new Size(23, 23);
-            PlusButton.TabIndex = 27;
-            PlusButton.Text = "+";
-            PlusButton.UseVisualStyleBackColor = true;
-            PlusButton.Click += PlusButton_Click;
-            // 
             // RotationComboBox
             // 
             RotationComboBox.FormattingEnabled = true;
             RotationComboBox.Items.AddRange(new object[] { "0", "45", "90", "135", "180", "225", "270", "315", "360" });
-            RotationComboBox.Location = new Point(142, 329);
+            RotationComboBox.Location = new Point(142, 302);
             RotationComboBox.Name = "RotationComboBox";
             RotationComboBox.Size = new Size(121, 23);
             RotationComboBox.TabIndex = 49;
@@ -216,7 +257,7 @@
             // 
             // RotationNumericUpDown
             // 
-            RotationNumericUpDown.Location = new Point(86, 330);
+            RotationNumericUpDown.Location = new Point(86, 303);
             RotationNumericUpDown.Maximum = new decimal(new int[] { 360, 0, 0, 0 });
             RotationNumericUpDown.Name = "RotationNumericUpDown";
             RotationNumericUpDown.Size = new Size(50, 23);
@@ -225,7 +266,7 @@
             // 
             // Row2OffsetNumericUpDown
             // 
-            Row2OffsetNumericUpDown.Location = new Point(112, 280);
+            Row2OffsetNumericUpDown.Location = new Point(112, 253);
             Row2OffsetNumericUpDown.Name = "Row2OffsetNumericUpDown";
             Row2OffsetNumericUpDown.Size = new Size(50, 23);
             Row2OffsetNumericUpDown.TabIndex = 47;
@@ -234,7 +275,7 @@
             // RotationOffsetLabel
             // 
             RotationOffsetLabel.AutoSize = true;
-            RotationOffsetLabel.Location = new Point(15, 330);
+            RotationOffsetLabel.Location = new Point(15, 303);
             RotationOffsetLabel.Name = "RotationOffsetLabel";
             RotationOffsetLabel.Size = new Size(52, 15);
             RotationOffsetLabel.TabIndex = 48;
@@ -242,7 +283,7 @@
             // 
             // Row1OffsetNumericUpDown
             // 
-            Row1OffsetNumericUpDown.Location = new Point(112, 230);
+            Row1OffsetNumericUpDown.Location = new Point(112, 203);
             Row1OffsetNumericUpDown.Name = "Row1OffsetNumericUpDown";
             Row1OffsetNumericUpDown.Size = new Size(50, 23);
             Row1OffsetNumericUpDown.TabIndex = 46;
@@ -250,7 +291,7 @@
             // 
             // RotationTrackBar
             // 
-            RotationTrackBar.Location = new Point(0, 350);
+            RotationTrackBar.Location = new Point(0, 323);
             RotationTrackBar.Maximum = 360;
             RotationTrackBar.Name = "RotationTrackBar";
             RotationTrackBar.Size = new Size(471, 45);
@@ -260,7 +301,7 @@
             // 
             // YSpaceNumericUpDown
             // 
-            YSpaceNumericUpDown.Location = new Point(86, 180);
+            YSpaceNumericUpDown.Location = new Point(86, 153);
             YSpaceNumericUpDown.Name = "YSpaceNumericUpDown";
             YSpaceNumericUpDown.Size = new Size(50, 23);
             YSpaceNumericUpDown.TabIndex = 45;
@@ -268,7 +309,7 @@
             // 
             // XSpaceNumericUpDown
             // 
-            XSpaceNumericUpDown.Location = new Point(86, 130);
+            XSpaceNumericUpDown.Location = new Point(86, 103);
             XSpaceNumericUpDown.Name = "XSpaceNumericUpDown";
             XSpaceNumericUpDown.Size = new Size(50, 23);
             XSpaceNumericUpDown.TabIndex = 44;
@@ -277,7 +318,7 @@
             // Row2OffsetLabel
             // 
             Row2OffsetLabel.AutoSize = true;
-            Row2OffsetLabel.Location = new Point(15, 280);
+            Row2OffsetLabel.Location = new Point(15, 253);
             Row2OffsetLabel.Name = "Row2OffsetLabel";
             Row2OffsetLabel.Size = new Size(94, 15);
             Row2OffsetLabel.TabIndex = 41;
@@ -285,7 +326,7 @@
             // 
             // Row2OffsetTrackBar
             // 
-            Row2OffsetTrackBar.Location = new Point(0, 300);
+            Row2OffsetTrackBar.Location = new Point(0, 273);
             Row2OffsetTrackBar.Maximum = 100;
             Row2OffsetTrackBar.Name = "Row2OffsetTrackBar";
             Row2OffsetTrackBar.Size = new Size(471, 45);
@@ -296,7 +337,7 @@
             // Row1OffsetLabel
             // 
             Row1OffsetLabel.AutoSize = true;
-            Row1OffsetLabel.Location = new Point(15, 230);
+            Row1OffsetLabel.Location = new Point(15, 203);
             Row1OffsetLabel.Name = "Row1OffsetLabel";
             Row1OffsetLabel.Size = new Size(94, 15);
             Row1OffsetLabel.TabIndex = 38;
@@ -304,7 +345,7 @@
             // 
             // Row1OffsetTrackBar
             // 
-            Row1OffsetTrackBar.Location = new Point(0, 250);
+            Row1OffsetTrackBar.Location = new Point(0, 223);
             Row1OffsetTrackBar.Maximum = 100;
             Row1OffsetTrackBar.Name = "Row1OffsetTrackBar";
             Row1OffsetTrackBar.Size = new Size(471, 45);
@@ -315,7 +356,7 @@
             // YSpaceLabel
             // 
             YSpaceLabel.AutoSize = true;
-            YSpaceLabel.Location = new Point(15, 180);
+            YSpaceLabel.Location = new Point(15, 153);
             YSpaceLabel.Name = "YSpaceLabel";
             YSpaceLabel.Size = new Size(68, 15);
             YSpaceLabel.TabIndex = 35;
@@ -323,7 +364,7 @@
             // 
             // YSpaceTrackBar
             // 
-            YSpaceTrackBar.Location = new Point(0, 200);
+            YSpaceTrackBar.Location = new Point(0, 173);
             YSpaceTrackBar.Maximum = 100;
             YSpaceTrackBar.Name = "YSpaceTrackBar";
             YSpaceTrackBar.Size = new Size(471, 45);
@@ -334,7 +375,7 @@
             // XSpaceLabel
             // 
             XSpaceLabel.AutoSize = true;
-            XSpaceLabel.Location = new Point(15, 130);
+            XSpaceLabel.Location = new Point(15, 103);
             XSpaceLabel.Name = "XSpaceLabel";
             XSpaceLabel.Size = new Size(68, 15);
             XSpaceLabel.TabIndex = 32;
@@ -342,7 +383,7 @@
             // 
             // XSpaceTrackBar
             // 
-            XSpaceTrackBar.Location = new Point(0, 150);
+            XSpaceTrackBar.Location = new Point(0, 123);
             XSpaceTrackBar.Maximum = 100;
             XSpaceTrackBar.Name = "XSpaceTrackBar";
             XSpaceTrackBar.Size = new Size(471, 45);
@@ -353,7 +394,7 @@
             // SizeLabel
             // 
             SizeLabel.AutoSize = true;
-            SizeLabel.Location = new Point(15, 80);
+            SizeLabel.Location = new Point(15, 53);
             SizeLabel.Name = "SizeLabel";
             SizeLabel.Size = new Size(47, 15);
             SizeLabel.TabIndex = 29;
@@ -362,7 +403,7 @@
             // SizeTrackBar
             // 
             SizeTrackBar.LargeChange = 1;
-            SizeTrackBar.Location = new Point(0, 100);
+            SizeTrackBar.Location = new Point(0, 73);
             SizeTrackBar.Minimum = 10;
             SizeTrackBar.Name = "SizeTrackBar";
             SizeTrackBar.Size = new Size(471, 45);
@@ -374,7 +415,7 @@
             // OpacityValueLabel
             // 
             OpacityValueLabel.AutoSize = true;
-            OpacityValueLabel.Location = new Point(66, 30);
+            OpacityValueLabel.Location = new Point(66, 3);
             OpacityValueLabel.Name = "OpacityValueLabel";
             OpacityValueLabel.Size = new Size(0, 15);
             OpacityValueLabel.TabIndex = 27;
@@ -382,7 +423,7 @@
             // OpacityLabel
             // 
             OpacityLabel.AutoSize = true;
-            OpacityLabel.Location = new Point(15, 30);
+            OpacityLabel.Location = new Point(15, 3);
             OpacityLabel.Name = "OpacityLabel";
             OpacityLabel.Size = new Size(48, 15);
             OpacityLabel.TabIndex = 26;
@@ -390,23 +431,13 @@
             // 
             // OpacityTrackBar
             // 
-            OpacityTrackBar.Location = new Point(0, 50);
+            OpacityTrackBar.Location = new Point(0, 23);
             OpacityTrackBar.Maximum = 100;
             OpacityTrackBar.Name = "OpacityTrackBar";
             OpacityTrackBar.Size = new Size(471, 45);
             OpacityTrackBar.TabIndex = 25;
             OpacityTrackBar.TickFrequency = 10;
             OpacityTrackBar.ValueChanged += OpacityTrackBar_ValueChanged;
-            // 
-            // SavePDFButton
-            // 
-            SavePDFButton.Location = new Point(188, 7);
-            SavePDFButton.Name = "SavePDFButton";
-            SavePDFButton.Size = new Size(75, 23);
-            SavePDFButton.TabIndex = 21;
-            SavePDFButton.Text = "Save PDF";
-            SavePDFButton.UseVisualStyleBackColor = true;
-            SavePDFButton.Click += SavePDFButton_Click;
             // 
             // WatermarkPictureBox
             // 
@@ -441,6 +472,26 @@
             ImageOpenFileDialog.Filter = "Image Files|*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff";
             ImageOpenFileDialog.Title = "Choose Watermark";
             // 
+            // contextMenuStrip1
+            // 
+            contextMenuStrip1.Items.AddRange(new ToolStripItem[] { copyToolStripMenuItem, deleteToolStripMenuItem });
+            contextMenuStrip1.Name = "contextMenuStrip1";
+            contextMenuStrip1.Size = new Size(108, 48);
+            // 
+            // copyToolStripMenuItem
+            // 
+            copyToolStripMenuItem.Name = "copyToolStripMenuItem";
+            copyToolStripMenuItem.Size = new Size(107, 22);
+            copyToolStripMenuItem.Text = "Copy";
+            copyToolStripMenuItem.Click += copyToolStripMenuItem_Click;
+            // 
+            // deleteToolStripMenuItem
+            // 
+            deleteToolStripMenuItem.Name = "deleteToolStripMenuItem";
+            deleteToolStripMenuItem.Size = new Size(107, 22);
+            deleteToolStripMenuItem.Text = "Delete";
+            deleteToolStripMenuItem.Click += deleteToolStripMenuItem_Click;
+            // 
             // Form1
             // 
             AllowDrop = true;
@@ -458,8 +509,10 @@
             DragOver += Form1_DragOver;
             ToolsPanel.ResumeLayout(false);
             ToolsPanel.PerformLayout();
-            SettingsPanel.ResumeLayout(false);
-            SettingsPanel.PerformLayout();
+            GeneralSettingsPanel.ResumeLayout(false);
+            GeneralSettingsPanel.PerformLayout();
+            WatermarkSettingsPanel.ResumeLayout(false);
+            WatermarkSettingsPanel.PerformLayout();
             ((System.ComponentModel.ISupportInitialize)SizeNumericUpDown).EndInit();
             ((System.ComponentModel.ISupportInitialize)RotationNumericUpDown).EndInit();
             ((System.ComponentModel.ISupportInitialize)Row2OffsetNumericUpDown).EndInit();
@@ -474,12 +527,12 @@
             ((System.ComponentModel.ISupportInitialize)SizeTrackBar).EndInit();
             ((System.ComponentModel.ISupportInitialize)OpacityTrackBar).EndInit();
             ((System.ComponentModel.ISupportInitialize)WatermarkPictureBox).EndInit();
+            contextMenuStrip1.ResumeLayout(false);
             ResumeLayout(false);
         }
 
         #endregion
         private OpenFileDialog PDFOpenFileDialog;
-        private Panel PDFViewerPanel;
         private Button ChoosePDFFileButton;
         private CheckBox FirstPageOnlyСheckBox;
         private Panel ToolsPanel;
@@ -488,7 +541,7 @@
         private OpenFileDialog ImageOpenFileDialog;
         private Button SavePDFButton;
         private ProgressBar SavingProgressBar;
-        private Panel SettingsPanel;
+        private Panel WatermarkSettingsPanel;
         private Label Row2OffsetLabel;
         private TrackBar Row2OffsetTrackBar;
         private Label Row1OffsetLabel;
@@ -514,5 +567,11 @@
         private Label SizeLabel;
         private Button PlusButton;
         private Button MinusButton;
+        private Button СensorshipButton;
+        public Panel PDFViewerPanel;
+        private ContextMenuStrip contextMenuStrip1;
+        private ToolStripMenuItem copyToolStripMenuItem;
+        private ToolStripMenuItem deleteToolStripMenuItem;
+        private Panel GeneralSettingsPanel;
     }
 }
